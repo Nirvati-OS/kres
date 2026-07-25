@@ -17,8 +17,7 @@ jobs:
     name: ${{ matrix.variant }}
     permissions:
       actions: read
-    runs-on:
-      group: large
+    runs-on: large
     if: github.event.workflow_run.conclusion == 'success'
     strategy:
       matrix:

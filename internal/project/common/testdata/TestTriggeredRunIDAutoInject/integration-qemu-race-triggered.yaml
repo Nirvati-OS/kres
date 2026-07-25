@@ -16,8 +16,7 @@ jobs:
   default:
     permissions:
       actions: read
-    runs-on:
-      group: large
+    runs-on: large
     if: github.event.workflow_run.conclusion == 'success'
     steps:
       - name: gather-system-info

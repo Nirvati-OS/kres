@@ -122,15 +122,8 @@ func (p Permissions) IsZero() bool {
 	return p == nil
 }
 
-var (
-	//go:embed files/slack-notify-payload.json
-	slackNotifyPayload string
-
-	armbuildkitdEnpointConfig = `
-- endpoint: tcp://buildkit-arm64.ci.svc.cluster.local:1234
-  platforms: linux/arm64
-`
-)
+//go:embed files/slack-notify-payload.json
+var slackNotifyPayload string
 
 // Output implements GitHub Actions project config generation.
 type Output struct {
@@ -562,7 +555,27 @@ func DefaultJobPermissions() map[string]PermissionAction {
 	}
 }
 
+// SetupQemuStep returns the QEMU setup step, needed to cross-build/emulate
+// non-native platforms (e.g. arm64 on an amd64 GitHub-hosted runner) with the
+// local buildx driver.
+func SetupQemuStep() *JobStep {
+	return &JobStep{
+		Name: "Set up QEMU",
+		ID:   "setup-qemu",
+		Uses: ActionRef{
+			Image:   "docker/setup-qemu-action@" + config.SetupQemuActionRef,
+			Comment: "version: " + config.SetupQemuActionVersion,
+		},
+	}
+}
+
 // SetupBuildxStep returns the buildx setup step.
+//
+// Nirvati fork: Sidero points this at a private, self-hosted remote BuildKit
+// endpoint (buildkit-amd64.ci.svc.cluster.local) reachable only from their own
+// CI cluster. We use free GitHub-hosted runners instead, so this uses buildx's
+// default local docker-container driver; SetupQemuStep provides the emulation
+// needed for cross-platform builds on a single runner.
 func SetupBuildxStep() *JobStep {
 	return &JobStep{
 		Name: "Set up Docker Buildx",
@@ -570,10 +583,6 @@ func SetupBuildxStep() *JobStep {
 		Uses: ActionRef{
 			Image:   "docker/setup-buildx-action@" + config.SetupBuildxActionRef,
 			Comment: "version: " + config.SetupBuildxActionVersion,
-		},
-		With: map[string]string{
-			"driver":   "remote",
-			"endpoint": "tcp://buildkit-amd64.ci.svc.cluster.local:1234",
 		},
 		TimeoutMinutes: 10,
 	}
@@ -583,23 +592,16 @@ func SetupBuildxStep() *JobStep {
 func DefaultSteps() []*JobStep {
 	return append(
 		CommonSteps(),
+		SetupQemuStep(),
 		SetupBuildxStep(),
 	)
 }
 
 // DefaultPkgsSteps returns default pkgs steps for the workflow.
-func DefaultPkgsSteps(withCrossBuilder bool) []*JobStep {
-	withMap := map[string]string{
-		"driver":   "remote",
-		"endpoint": "tcp://buildkit-amd64.ci.svc.cluster.local:1234",
-	}
-
-	if withCrossBuilder {
-		withMap["append"] = strings.TrimPrefix(armbuildkitdEnpointConfig, "\n")
-	}
-
+func DefaultPkgsSteps(bool) []*JobStep {
 	return append(
 		CommonSteps(),
+		SetupQemuStep(),
 		&JobStep{
 			Name: "Set up Docker Buildx",
 			ID:   "setup-buildx",
@@ -607,7 +609,6 @@ func DefaultPkgsSteps(withCrossBuilder bool) []*JobStep {
 				Image:   "docker/setup-buildx-action@" + config.SetupBuildxActionRef,
 				Comment: "version: " + config.SetupBuildxActionVersion,
 			},
-			With: withMap,
 		},
 	)
 }

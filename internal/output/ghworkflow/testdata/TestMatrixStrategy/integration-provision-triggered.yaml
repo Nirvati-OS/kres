@@ -14,8 +14,7 @@ concurrency:
 name: integration-provision-triggered
 jobs:
   default:
-    runs-on:
-      group: large
+    runs-on: large
     if: github.event.workflow_run.conclusion == 'success'
     strategy:
       matrix:
