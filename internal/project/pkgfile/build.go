@@ -104,11 +104,13 @@ func (pkgfile *Build) CompileMakefile(output *makefile.Output) error {
 	output.VariableGroup(makefile.VariableGroupCommon).
 		Variable(makefile.OverridableVariable("REGISTRY", "ghcr.io")).
 		Variable(makefile.OverridableVariable("USERNAME", strings.ToLower(pkgfile.meta.GitHubOrganization))).
-		Variable(makefile.OverridableVariable("REGISTRY_AND_USERNAME", "$(REGISTRY)/$(USERNAME)"))
+		Variable(makefile.OverridableVariable("REGISTRY_AND_USERNAME", "$(REGISTRY)/$(USERNAME)")).
+		Variable(makefile.OverridableVariable("IMAGE_NAME_SUFFIX", ""))
 
 	output.VariableGroup(makefile.VariableGroupDocker).
 		Variable(makefile.SimpleVariable("BUILD", "docker buildx build")).
 		Variable(makefile.OverridableVariable("PLATFORM", "linux/amd64,linux/arm64")).
+		Variable(makefile.OverridableVariable("ARCHS", "amd64 arm64")).
 		Variable(makefile.OverridableVariable("PROGRESS", "auto")).
 		Variable(makefile.OverridableVariable("PUSH", "false")).
 		Variable(makefile.OverridableVariable("CI_ARGS", "")).
@@ -186,12 +188,34 @@ func (pkgfile *Build) CompileMakefile(output *makefile.Output) error {
 	if pkgfile.UseBldrPkgTagResolver {
 		output.Target(defaultTarget.String()).
 			Script("@$(MAKE) docker-$@ TARGET_ARGS=\"--tag=$(REGISTRY)/$(USERNAME)/$@:$(shell $(ARTIFACTS)/bldr eval --target $@ " +
-				"--build-arg TAG=$(TAG) '{{.VERSION}}' 2>/dev/null) --push=$(PUSH) --metadata-file=$(ARTIFACTS)/$@.metadata.json\"").
+				"--build-arg TAG=$(TAG) '{{.VERSION}}' 2>/dev/null)$(IMAGE_NAME_SUFFIX) --push=$(PUSH) --metadata-file=$(ARTIFACTS)/$@.metadata.json\"").
 			Phony().
 			Depends("$(ARTIFACTS)/bldr")
 	} else {
 		output.Target(defaultTarget.String()).
-			Script("@$(MAKE) docker-$@ TARGET_ARGS=\"--tag=$(REGISTRY_AND_USERNAME)/$@:$(TAG) --push=$(PUSH)\"").
+			Script("@$(MAKE) docker-$@ TARGET_ARGS=\"--tag=$(REGISTRY_AND_USERNAME)/$@:$(TAG)$(IMAGE_NAME_SUFFIX) --push=$(PUSH)\"").
+			Phony()
+	}
+
+	if pkgfile.UseBldrPkgTagResolver {
+		output.Target("push-manifests").
+			Description("Creates and pushes multi-arch manifests combining the per-arch images built by the CI build matrix.").
+			Script("@for target in " + defaultTarget.String() + "; do \\\n" +
+				"\ttag=$$($(ARTIFACTS)/bldr eval --target $$target --build-arg TAG=$(TAG) '{{.VERSION}}' 2>/dev/null); \\\n" +
+				"\timages=\"\"; \\\n" +
+				"\tfor arch in $(ARCHS); do images=\"$$images $(REGISTRY)/$(USERNAME)/$$target:$$tag-$$arch\"; done; \\\n" +
+				"\tdocker buildx imagetools create --tag $(REGISTRY)/$(USERNAME)/$$target:$$tag $$images; \\\n" +
+				"done").
+			Phony().
+			Depends("$(ARTIFACTS)/bldr")
+	} else {
+		output.Target("push-manifests").
+			Description("Creates and pushes multi-arch manifests combining the per-arch images built by the CI build matrix.").
+			Script("@for target in " + defaultTarget.String() + "; do \\\n" +
+				"\timages=\"\"; \\\n" +
+				"\tfor arch in $(ARCHS); do images=\"$$images $(REGISTRY_AND_USERNAME)/$$target:$(TAG)-$$arch\"; done; \\\n" +
+				"\tdocker buildx imagetools create --tag $(REGISTRY_AND_USERNAME)/$$target:$(TAG) $$images; \\\n" +
+				"done").
 			Phony()
 	}
 
@@ -206,7 +230,22 @@ func (pkgfile *Build) CompileMakefile(output *makefile.Output) error {
 
 // CompileGitHubWorkflow implements ghworkflow.Compiler.
 func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
-	output.SetOptionsForPkgs(!pkgfile.DisableCrossBuilder)
+	crossBuilder := !pkgfile.DisableCrossBuilder
+
+	output.SetOptionsForPkgs(crossBuilder)
+
+	// archPlatform/archSuffix are only meaningful within the arch matrix (each
+	// leg builds its own native platform only and tags it distinctly so the
+	// merge-manifests job can combine them into a single multi-arch tag).
+	// Without the matrix, PLATFORM/IMAGE_NAME_SUFFIX keep their Makefile
+	// defaults (linux/amd64,linux/arm64 built via QEMU emulation, no suffix).
+	setArchEnv := func(*ghworkflow.JobStep) {}
+
+	if crossBuilder {
+		setArchEnv = func(step *ghworkflow.JobStep) {
+			step.SetEnv("PLATFORM", "linux/"+ghworkflow.MatrixArchExpr)
+		}
+	}
 
 	loginStep := ghworkflow.Step("Login to registry").
 		SetUsesWithComment(
@@ -222,12 +261,18 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 	}
 
 	pushStep := ghworkflow.Step("Push to registry").SetMakeStep("", "PUSH=true")
+	setArchEnv(pushStep)
+
+	if crossBuilder {
+		pushStep.SetEnv("IMAGE_NAME_SUFFIX", "-"+ghworkflow.MatrixArchExpr)
+	}
 
 	if err := pushStep.SetConditions("except-pull-request"); err != nil {
 		return err
 	}
 
 	buildStep := ghworkflow.Step("Build").SetMakeStep("")
+	setArchEnv(buildStep)
 
 	if err := buildStep.SetConditions("on-pull-request"); err != nil {
 		return err
@@ -245,6 +290,7 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 
 	for name := range pkgfile.AdditionalTargets {
 		buildStep := ghworkflow.Step("Build " + name).SetMakeStep(name)
+		setArchEnv(buildStep)
 
 		if err := buildStep.SetConditions("on-pull-request"); err != nil {
 			return err
@@ -256,6 +302,11 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 		)
 
 		pushStep := ghworkflow.Step("Push "+name).SetMakeStep(name, "PUSH=true")
+		setArchEnv(pushStep)
+
+		if crossBuilder {
+			pushStep.SetEnv("IMAGE_NAME_SUFFIX", "-"+ghworkflow.MatrixArchExpr)
+		}
 
 		if err := pushStep.SetConditions("except-pull-request"); err != nil {
 			return err
@@ -268,6 +319,34 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 	}
 
 	output.AddStep(ghworkflow.DefaultJobName, steps...)
+
+	if crossBuilder {
+		mergeLoginStep := ghworkflow.Step("Login to registry").
+			SetUsesWithComment(
+				"docker/login-action@"+config.LoginActionRef,
+				"version: "+config.LoginActionVersion,
+			).
+			SetWith("registry", "ghcr.io").
+			SetWith("username", "${{ github.repository_owner }}").
+			SetWith("password", "${{ secrets.GITHUB_TOKEN }}")
+
+		mergeJob := &ghworkflow.Job{
+			RunsOn:      ghworkflow.NewRunsOnGroupLabel(ghworkflow.PkgsRunner, ""),
+			Permissions: ghworkflow.DefaultJobPermissions(),
+			Needs:       []string{ghworkflow.DefaultJobName},
+			Steps: append(
+				ghworkflow.CommonSteps(),
+				mergeLoginStep,
+				ghworkflow.Step("Push manifests").SetMakeStep("push-manifests"),
+			),
+		}
+
+		if err := mergeJob.SetConditions("except-pull-request"); err != nil {
+			return err
+		}
+
+		output.AddJob("merge-manifests", false, mergeJob, nil)
+	}
 
 	if pkgfile.ReproducibleTargetName != "" {
 		output.AddStep(
@@ -290,7 +369,7 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 			RunsOn: ghworkflow.NewRunsOnGroupLabel(ghworkflow.PkgsRunner, ""),
 			If:     "contains(fromJSON(needs.default.outputs.labels || '[]'), 'integration/reproducibility')",
 			Needs:  []string{ghworkflow.DefaultJobName},
-			Steps:  ghworkflow.DefaultPkgsSteps(!pkgfile.DisableCrossBuilder),
+			Steps:  ghworkflow.DefaultPkgsSteps(true), // reproducibility-test is always a native, single-arch local build
 		}, nil)
 		output.AddStep("reproducibility", ghworkflow.Step("reproducibility-test").SetMakeStep("reproducibility-test"))
 
@@ -315,7 +394,7 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 					"reproducibility": {
 						RunsOn: ghworkflow.NewRunsOnGroupLabel(ghworkflow.PkgsRunner, ""),
 						Steps: append(
-							ghworkflow.DefaultPkgsSteps(!pkgfile.DisableCrossBuilder),
+							ghworkflow.DefaultPkgsSteps(true), // reproducibility-test is always a native, single-arch local build
 							ghworkflow.Step("reproducibility-test").SetMakeStep("reproducibility-test"),
 						),
 					},

@@ -33,6 +33,13 @@ const (
 	// DefaultSkipCondition is the default condition to skip the workflow.
 	DefaultSkipCondition = "(!startsWith(github.head_ref, 'renovate/') && !startsWith(github.head_ref, 'dependabot/'))"
 
+	// MatrixArchKey/MatrixRunnerKey are the strategy matrix keys used by ArchMatrix,
+	// and the corresponding GitHub Actions expressions to reference them.
+	MatrixArchKey    = "arch"
+	MatrixRunnerKey  = "runner"
+	MatrixArchExpr   = "${{ matrix.arch }}"
+	MatrixRunnerExpr = "${{ matrix.runner }}"
+
 	// IssueLabelRetrieveScript is the default script to retrieve issue labels.
 	IssueLabelRetrieveScript = `
 if (context.eventName != "pull_request") { return "[]" }
@@ -124,6 +131,24 @@ func (p Permissions) IsZero() bool {
 
 //go:embed files/slack-notify-payload.json
 var slackNotifyPayload string
+
+// archMatrixInclude is the GitHub Actions strategy matrix "include" list mapping
+// each architecture Nirvati OS builds for to the native GitHub-hosted runner
+// that builds it, so cross-architecture images are built natively (in
+// parallel, one job per arch) instead of emulated via QEMU on a single runner.
+var archMatrixInclude = []map[string]string{
+	{MatrixArchKey: "amd64", MatrixRunnerKey: "ubuntu-24.04"},
+	{MatrixArchKey: "arm64", MatrixRunnerKey: "ubuntu-24.04-arm"},
+}
+
+// ArchMatrixStrategy returns the strategy matrix for building the arch-native jobs.
+func ArchMatrixStrategy() *Strategy {
+	return &Strategy{
+		Matrix: &StrategyMatrix{
+			Include: archMatrixInclude,
+		},
+	}
+}
 
 // Output implements GitHub Actions project config generation.
 type Output struct {
@@ -522,9 +547,19 @@ func (o *Output) SetRunnerGroup(runner string) {
 // SetOptionsForPkgs overwrites default job steps and services for pkgs.
 // Note that calling this method will overwrite any existing steps.
 func (o *Output) SetOptionsForPkgs(enableCrossBuilder bool) {
-	o.SetRunnerGroup(PkgsRunner)
+	job := o.workflows[CiWorkflow].Jobs[DefaultJobName]
+	job.Steps = DefaultPkgsSteps(enableCrossBuilder)
 
-	o.workflows[CiWorkflow].Jobs[DefaultJobName].Steps = DefaultPkgsSteps(enableCrossBuilder)
+	if enableCrossBuilder {
+		// Build each architecture natively, in parallel, on its own runner
+		// instead of emulating via QEMU on a single runner.
+		job.RunsOn = NewRunsOnString(MatrixRunnerExpr)
+		job.Strategy = ArchMatrixStrategy()
+
+		return
+	}
+
+	o.SetRunnerGroup(PkgsRunner)
 }
 
 // SetWorkflowOn sets the workflow on event.
@@ -606,10 +641,20 @@ func DefaultSteps() []*JobStep {
 }
 
 // DefaultPkgsSteps returns default pkgs steps for the workflow.
-func DefaultPkgsSteps(bool) []*JobStep {
+//
+// nativeArchBuild indicates the job only ever builds for the runner's own
+// native architecture (e.g. one leg of an arch matrix, or a local/non-push
+// reproducibility build) and so needs no QEMU emulation setup. When false,
+// the job may build non-native platforms on a single runner and needs QEMU.
+func DefaultPkgsSteps(nativeArchBuild bool) []*JobStep {
+	steps := CommonSteps()
+
+	if !nativeArchBuild {
+		steps = append(steps, SetupQemuStep())
+	}
+
 	return append(
-		CommonSteps(),
-		SetupQemuStep(),
+		steps,
 		&JobStep{
 			Name: "Set up Docker Buildx",
 			ID:   "setup-buildx",
