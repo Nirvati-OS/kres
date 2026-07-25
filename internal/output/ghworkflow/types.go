@@ -199,7 +199,17 @@ func NewRunsOnSlice(runners []string) RunsOn {
 }
 
 // NewRunsOnGroupLabel creates a RunsOn from a group and label.
+//
+// Nirvati fork: when label is empty, "group" is treated as a plain GitHub-hosted
+// runner label (e.g. "ubuntu-24.04", "ubuntu-24.04-arm") rather than the name of a
+// self-hosted/Enterprise runner group, since every caller in this codebase only ever
+// passes a bare name with no label. This lets .kres.yaml's runnerGroup/customRunnerGroup
+// fields target free GitHub-hosted runners directly.
 func NewRunsOnGroupLabel(group, label string) RunsOn {
+	if label == "" {
+		return RunsOn{value: group}
+	}
+
 	return RunsOn{value: RunsOnGroupLabel{Group: group, Label: label}}
 }
 

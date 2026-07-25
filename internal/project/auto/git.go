@@ -70,8 +70,12 @@ func (builder *builder) DetectGit() (bool, error) {
 
 	var upstreamRemote *git.Remote
 
+	// Nirvati fork: prefer "origin" over "upstream" for identity (org/repo) detection.
+	// Sidero's repos don't rename orgs on fork, so upstream==origin there and the order
+	// didn't matter; we keep an "upstream" remote pointing at siderolabs for syncing
+	// fixes, but our own org (origin) must win for USERNAME/image labels/etc.
 	for _, remote := range remotes {
-		if remote.Config().Name == "upstream" {
+		if remote.Config().Name == "origin" {
 			upstreamRemote = remote
 
 			break
@@ -80,7 +84,7 @@ func (builder *builder) DetectGit() (bool, error) {
 
 	if upstreamRemote == nil {
 		for _, remote := range remotes {
-			if remote.Config().Name == "origin" {
+			if remote.Config().Name == "upstream" {
 				upstreamRemote = remote
 
 				break

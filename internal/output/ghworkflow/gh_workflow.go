@@ -27,9 +27,9 @@ import (
 
 const (
 	// GenericRunner is the name of the generic runner.
-	GenericRunner = "generic"
+	GenericRunner = "ubuntu-24.04"
 	// PkgsRunner is the name of the default runner for packages.
-	PkgsRunner = "pkgs"
+	PkgsRunner = "ubuntu-24.04"
 	// DefaultSkipCondition is the default condition to skip the workflow.
 	DefaultSkipCondition = "(!startsWith(github.head_ref, 'renovate/') && !startsWith(github.head_ref, 'dependabot/'))"
 
@@ -178,9 +178,7 @@ func NewOutput(mainBranch string, withDefaultJob, withStaleJob bool, slackChanne
 			},
 			Jobs: map[string]*Job{
 				slackJobName: {
-					RunsOn: RunsOn{value: RunsOnGroupLabel{
-						Group: GenericRunner,
-					}},
+					RunsOn: NewRunsOnGroupLabel(GenericRunner, ""),
 					If: "github.event.workflow_run.conclusion != 'skipped'",
 					Steps: []*JobStep{
 						Step("Get PR number").
@@ -215,9 +213,7 @@ func NewOutput(mainBranch string, withDefaultJob, withStaleJob bool, slackChanne
 			Permissions: map[string]PermissionAction{},
 			Jobs: map[string]*Job{
 				slackJobName: {
-					RunsOn: RunsOn{value: RunsOnGroupLabel{
-						Group: GenericRunner,
-					}},
+					RunsOn: NewRunsOnGroupLabel(GenericRunner, ""),
 					If: "github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event != 'pull_request'",
 					Steps: []*JobStep{
 						Step("Slack Notify").
@@ -434,11 +430,7 @@ func (o *Output) AddStepInParallelJob(jobName string, runnerGroup string, needsO
 
 	if o.workflows[CiWorkflow].Jobs[jobName] == nil {
 		o.workflows[CiWorkflow].Jobs[jobName] = &Job{
-			RunsOn: RunsOn{
-				value: RunsOnGroupLabel{
-					Group: runnerGroup,
-				},
-			},
+			RunsOn: NewRunsOnGroupLabel(runnerGroup, ""),
 			If:    "github.event_name == 'pull_request'",
 			Needs: needs,
 			Steps: DefaultSteps(),
@@ -518,16 +510,12 @@ func (o *Output) AddSlackNotifyForFailure(workflow string) {
 // If runner is empty, it will be set to "generic".
 func (o *Output) SetRunnerGroup(runner string) {
 	if runner == "" {
-		o.workflows[CiWorkflow].Jobs[DefaultJobName].RunsOn = RunsOn{value: RunsOnGroupLabel{
-			Group: GenericRunner,
-		}}
+		o.workflows[CiWorkflow].Jobs[DefaultJobName].RunsOn = NewRunsOnGroupLabel(GenericRunner, "")
 
 		return
 	}
 
-	o.workflows[CiWorkflow].Jobs[DefaultJobName].RunsOn = RunsOn{value: RunsOnGroupLabel{
-		Group: runner,
-	}}
+	o.workflows[CiWorkflow].Jobs[DefaultJobName].RunsOn = NewRunsOnGroupLabel(runner, "")
 }
 
 // SetOptionsForPkgs overwrites default job steps and services for pkgs.
