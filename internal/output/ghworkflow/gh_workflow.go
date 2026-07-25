@@ -133,7 +133,7 @@ type Output struct {
 }
 
 // NewOutput creates new .github/workflows/ci.yaml output.
-func NewOutput(mainBranch string, withDefaultJob, withStaleJob bool, slackChannel string) *Output {
+func NewOutput(mainBranch string, withDefaultJob, withStaleJob, withSlackNotify bool, slackChannel string) *Output {
 	workflows := map[string]*Workflow{
 		CiWorkflow: {
 			Name: DefaultJobName,
@@ -158,7 +158,10 @@ func NewOutput(mainBranch string, withDefaultJob, withStaleJob bool, slackChanne
 				},
 			},
 		},
-		slackWorkflow: {
+	}
+
+	if withSlackNotify {
+		workflows[slackWorkflow] = &Workflow{
 			Name: slackJobName,
 			On: On{
 				WorkFlowRun: WorkFlowRun{
@@ -193,8 +196,9 @@ func NewOutput(mainBranch string, withDefaultJob, withStaleJob bool, slackChanne
 					},
 				},
 			},
-		},
-		SlackCIFailureWorkflow: {
+		}
+
+		workflows[SlackCIFailureWorkflow] = &Workflow{
 			Name: "slack-notify-failure",
 			On: On{
 				WorkFlowRun: WorkFlowRun{
@@ -220,7 +224,7 @@ func NewOutput(mainBranch string, withDefaultJob, withStaleJob bool, slackChanne
 					},
 				},
 			},
-		},
+		}
 	}
 
 	if withStaleJob {
@@ -491,12 +495,16 @@ func (o *Output) AddOutputs(jobName string, outputs map[string]string) {
 
 // AddSlackNotify adds the workflow to notify slack dependencies.
 func (o *Output) AddSlackNotify(workflow string) {
-	o.workflows[slackWorkflow].Workflows = append(o.workflows[slackWorkflow].Workflows, workflow)
+	if wf := o.workflows[slackWorkflow]; wf != nil {
+		wf.Workflows = append(wf.Workflows, workflow)
+	}
 }
 
 // AddSlackNotifyForFailure adds the workflow to notify slack dependencies for CI failures.
 func (o *Output) AddSlackNotifyForFailure(workflow string) {
-	o.workflows[SlackCIFailureWorkflow].Workflows = append(o.workflows[SlackCIFailureWorkflow].Workflows, workflow)
+	if wf := o.workflows[SlackCIFailureWorkflow]; wf != nil {
+		wf.Workflows = append(wf.Workflows, workflow)
+	}
 }
 
 // SetRunnerGroup allows to set custom runners for the default job.

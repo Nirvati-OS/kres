@@ -67,6 +67,10 @@ type Repository struct { //nolint:govet
 
 	SkipStaleWorkflow bool `yaml:"skipStaleWorkflow"`
 
+	// SkipSlackNotify skips generating the Slack CI-notification workflows
+	// entirely (not just leaving the channel unset).
+	SkipSlackNotify bool `yaml:"skipSlackNotify"`
+
 	EnableLefthook bool `yaml:"enableLefthook"`
 }
 
@@ -126,6 +130,7 @@ func NewRepository(meta *meta.Options) *Repository {
 func (r *Repository) AfterLoad() error {
 	r.meta.MainBranch = r.MainBranch
 	r.meta.SkipStaleWorkflow = r.SkipStaleWorkflow
+	r.meta.SkipSlackNotify = r.SkipSlackNotify
 
 	return nil
 }

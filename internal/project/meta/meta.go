@@ -108,6 +108,9 @@ type Options struct { //nolint:govet
 	// SkipStaleWorkflow indicates that stale workflow should not be generated.
 	SkipStaleWorkflow bool
 
+	// SkipSlackNotify indicates that the Slack CI-notification workflows should not be generated.
+	SkipSlackNotify bool
+
 	// CIFailureSlackNotifyChannel is the Slack channel to notify on CI failures.
 	CIFailureSlackNotifyChannel string
 

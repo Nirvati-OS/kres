@@ -100,6 +100,7 @@ func runGen() error {
 		options.MainBranch,
 		!options.CompileGithubWorkflowsOnly,
 		!options.SkipStaleWorkflow,
+		!options.SkipSlackNotify,
 		options.CIFailureSlackNotifyChannel,
 	)))
 
