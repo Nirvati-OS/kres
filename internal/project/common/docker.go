@@ -5,6 +5,8 @@
 package common
 
 import (
+	"strings"
+
 	"fmt"
 
 	"github.com/siderolabs/kres/internal/config"
@@ -62,7 +64,7 @@ func (docker *Docker) CompileMakefile(output *makefile.Output) error {
 
 	output.VariableGroup(makefile.VariableGroupCommon).
 		Variable(makefile.OverridableVariable("REGISTRY", "ghcr.io")).
-		Variable(makefile.OverridableVariable("USERNAME", docker.meta.GitHubOrganization)).
+		Variable(makefile.OverridableVariable("USERNAME", strings.ToLower(docker.meta.GitHubOrganization))).
 		Variable(makefile.OverridableVariable("REGISTRY_AND_USERNAME", "$(REGISTRY)/$(USERNAME)"))
 
 	output.VariableGroup(makefile.VariableGroupDocker).

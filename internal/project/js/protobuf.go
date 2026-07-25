@@ -202,7 +202,7 @@ func (proto *Protobuf) CompileLefthook(output *lefthook.Output) error {
 		Job().
 		WithName("generate "+proto.Name()).
 		WithRun("make generate-"+proto.Name()).
-		WithEnv("USERNAME", proto.meta.GitHubOrganization).
+		WithEnv("USERNAME", strings.ToLower(proto.meta.GitHubOrganization)).
 		WithStageFixed()
 
 	return nil

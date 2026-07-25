@@ -5,6 +5,8 @@
 package common
 
 import (
+	"strings"
+
 	"github.com/siderolabs/kres/internal/dag"
 	"github.com/siderolabs/kres/internal/output/lefthook"
 	"github.com/siderolabs/kres/internal/output/makefile"
@@ -49,7 +51,7 @@ func (conformance *Conformance) CompileMakefile(output *makefile.Output) error {
 // CompileLefthook implements lefthook.Compiler.
 func (conformance *Conformance) CompileLefthook(output *lefthook.Output) error {
 	output.Hook(lefthook.HookGroupPostCommit).WithParallel(false).
-		Command("conformance").WithRun("make conformance").WithEnv("USERNAME", conformance.meta.GitHubOrganization)
+		Command("conformance").WithRun("make conformance").WithEnv("USERNAME", strings.ToLower(conformance.meta.GitHubOrganization))
 
 	return nil
 }

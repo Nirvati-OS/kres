@@ -5,6 +5,8 @@
 package common
 
 import (
+	"strings"
+
 	"slices"
 
 	"github.com/siderolabs/gen/xslices"
@@ -94,7 +96,7 @@ func (lint *Lint) CompileLefthook(output *lefthook.Output) error {
 		Job().
 		WithName("lint-fmt").
 		WithRun("make lint-fmt").
-		WithEnv("USERNAME", lint.meta.GitHubOrganization).
+		WithEnv("USERNAME", strings.ToLower(lint.meta.GitHubOrganization)).
 		WithStageFixed()
 
 	// stage 2: lint runs after, against the formatted tree.
@@ -103,7 +105,7 @@ func (lint *Lint) CompileLefthook(output *lefthook.Output) error {
 		Job().
 		WithName("lint").
 		WithRun("make lint").
-		WithEnv("USERNAME", lint.meta.GitHubOrganization)
+		WithEnv("USERNAME", strings.ToLower(lint.meta.GitHubOrganization))
 
 	return nil
 }

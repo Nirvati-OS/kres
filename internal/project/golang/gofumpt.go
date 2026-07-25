@@ -5,6 +5,8 @@
 package golang
 
 import (
+	"strings"
+
 	"fmt"
 
 	"github.com/siderolabs/kres/internal/config"
@@ -92,7 +94,7 @@ func (lint *Gofumpt) CompileLefthook(output *lefthook.Output) error {
 		Job().
 		WithName("fmt").
 		WithRun("make fmt").
-		WithEnv("USERNAME", lint.meta.GitHubOrganization).
+		WithEnv("USERNAME", strings.ToLower(lint.meta.GitHubOrganization)).
 		WithStageFixed()
 
 	return nil
