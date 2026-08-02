@@ -27,6 +27,13 @@ type Job struct {
 	OnWorkflowRun  *OnWorkflowRun `yaml:"onWorkflowRun,omitempty"`
 	Name           string         `yaml:"name"`
 	RunnerGroup    string         `yaml:"runnerGroup,omitempty"`
+	// ArchMatrix runs this job as a 2-way amd64/arm64 strategy matrix, each leg
+	// on its native GitHub-hosted runner (see ghworkflow.ArchMatrixStrategy),
+	// instead of a single runner named by RunnerGroup. Steps that need to
+	// build/push a single native platform should reference
+	// linux/${{ matrix.arch }} and an arch-suffixed IMAGE_NAME_SUFFIX
+	// themselves in their environment - this flag only controls RunsOn/Strategy.
+	ArchMatrix bool `yaml:"archMatrix,omitempty"`
 	TriggerLabels  []string       `yaml:"triggerLabels,omitempty"`
 	Depends        []string       `yaml:"depends,omitempty"`
 	Steps          []Step         `yaml:"steps,omitempty"`
@@ -97,11 +104,15 @@ type Step struct { //nolint:govet
 
 // ArtifactStep defines options for artifact steps.
 type ArtifactStep struct {
-	Type                            string   `yaml:"type"`
-	ArtifactName                    string   `yaml:"artifactName"`
-	ArtifactPath                    string   `yaml:"artifactPath"`
-	RunID                           string   `yaml:"runID,omitempty"`
-	RetentionDays                   string   `yaml:"retentionDays,omitempty"`
+	Type          string `yaml:"type"`
+	ArtifactName  string `yaml:"artifactName"`
+	ArtifactPath  string `yaml:"artifactPath"`
+	RunID         string `yaml:"runID,omitempty"`
+	RetentionDays string `yaml:"retentionDays,omitempty"`
+	// Pattern, for "download" steps only, downloads and merges every artifact
+	// matching the glob (e.g. "talos-release-*") instead of a single exact
+	// ArtifactName - for gathering the outputs of every leg of a matrix job.
+	Pattern                         string   `yaml:"pattern,omitempty"`
 	AdditionalArtifacts             []string `yaml:"additionalArtifacts,omitempty"`
 	DisableExecutableListGeneration bool     `yaml:"disableExecutableListGeneration"`
 }
@@ -313,6 +324,11 @@ func (gh *GHWorkflow) CompileGitHubWorkflow(o *ghworkflow.Output) error {
 			Steps:          ghworkflow.CommonSteps(),
 		}
 
+		if job.ArchMatrix {
+			jobDef.RunsOn = ghworkflow.NewRunsOnString(ghworkflow.MatrixRunnerExpr)
+			jobDef.Strategy = ghworkflow.ArchMatrixStrategy()
+		}
+
 		if err := jobDef.SetConditions(job.Conditions...); err != nil {
 			return err
 		}
@@ -320,7 +336,7 @@ func (gh *GHWorkflow) CompileGitHubWorkflow(o *ghworkflow.Output) error {
 		if job.BuildxOptions != nil && job.BuildxOptions.Enabled {
 			jobDef.Steps = ghworkflow.DefaultSteps()
 
-			if job.BuildxOptions.CrossBuilder {
+			if job.BuildxOptions.CrossBuilder || job.ArchMatrix {
 				jobDef.Steps = ghworkflow.DefaultPkgsSteps(true)
 			}
 		}
@@ -378,8 +394,14 @@ func (gh *GHWorkflow) CompileGitHubWorkflow(o *ghworkflow.Output) error {
 							"actions/download-artifact@"+config.DownloadArtifactActionRef,
 							"version: "+config.DownloadArtifactActionVersion,
 						).
-						SetWith("name", step.ArtifactStep.ArtifactName).
 						SetWith("path", step.ArtifactStep.ArtifactPath)
+
+					if step.ArtifactStep.Pattern != "" {
+						downloadArtifactsStep.SetWith("pattern", step.ArtifactStep.Pattern).
+							SetWith("merge-multiple", "true")
+					} else {
+						downloadArtifactsStep.SetWith("name", step.ArtifactStep.ArtifactName)
+					}
 
 					if step.ArtifactStep.RunID != "" {
 						downloadArtifactsStep.SetWith("run-id", step.ArtifactStep.RunID).
