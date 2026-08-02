@@ -130,6 +130,12 @@ type ReleaseStep struct {
 // RegistryLoginStep defines options for registry login steps.
 type RegistryLoginStep struct {
 	Registry string `yaml:"registry"`
+
+	// Username/Password are GitHub Actions expressions (e.g. "${{ secrets.FOO }}")
+	// used to log in to a registry other than ghcr.io, which is handled specially
+	// via GITHUB_TOKEN below. Both must be set together.
+	Username string `yaml:"username,omitempty"`
+	Password string `yaml:"password,omitempty"`
 }
 
 // GHWorkflow is a node that represents the GitHub workflow configuration.
@@ -460,7 +466,11 @@ func (gh *GHWorkflow) CompileGitHubWorkflow(o *ghworkflow.Output) error {
 					).
 					SetWith("registry", step.RegistryLoginStep.Registry)
 
-				if step.RegistryLoginStep.Registry == "ghcr.io" {
+				switch {
+				case step.RegistryLoginStep.Username != "":
+					registryLoginStep.SetWith("username", step.RegistryLoginStep.Username)
+					registryLoginStep.SetWith("password", step.RegistryLoginStep.Password)
+				case step.RegistryLoginStep.Registry == "ghcr.io":
 					registryLoginStep.SetWith("username", "${{ github.repository_owner }}")
 					registryLoginStep.SetWith("password", "${{ secrets.GITHUB_TOKEN }}")
 				}
@@ -1063,7 +1073,11 @@ func compileFlatJobSteps(job Job, entry MatrixEntry, baseSteps []*ghworkflow.Job
 				).
 				SetWith("registry", step.RegistryLoginStep.Registry)
 
-			if step.RegistryLoginStep.Registry == "ghcr.io" {
+			switch {
+			case step.RegistryLoginStep.Username != "":
+				loginStep.SetWith("username", step.RegistryLoginStep.Username)
+				loginStep.SetWith("password", step.RegistryLoginStep.Password)
+			case step.RegistryLoginStep.Registry == "ghcr.io":
 				loginStep.SetWith("username", "${{ github.repository_owner }}")
 				loginStep.SetWith("password", "${{ secrets.GITHUB_TOKEN }}")
 			}
