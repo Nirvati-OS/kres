@@ -75,6 +75,9 @@ const (
 	// HelmDocsVersion is the version of helm-docs tool.
 	// renovate: datasource=github-tags depName=norwoodj/helm-docs
 	HelmDocsVersion = "v1.14.2"
+	// ImageSignerVersion is the version of the image-signer tool.
+	// renovate: datasource=github-releases depName=siderolabs/go-tools
+	ImageSignerVersion = "v0.3.2"
 	// LoginActionVersion is the version of login github action.
 	// renovate: datasource=github-tags depName=docker/login-action
 	LoginActionVersion = "v4.4.0"
@@ -91,7 +94,7 @@ const (
 	// As a rule of thumb, we bump only to the versions promoted to be LTS (even [not odd] major versions get promoted after a while, always check).
 	//
 	// renovate: datasource=docker versioning=docker depName=node
-	NodeContainerImageVersion = "24.18.0-alpine"
+	NodeContainerImageVersion = "24.18.1-alpine"
 	// PkgsVersion is the version of pkgs.
 	// renovate: datasource=github-tags depName=siderolabs/pkgs
 	PkgsVersion = "v1.13.0"
