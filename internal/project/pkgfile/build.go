@@ -41,6 +41,44 @@ type Build struct {
 	} `yaml:"makefile"`
 	UseBldrPkgTagResolver bool `yaml:"useBldrPkgTagResolver"`
 	DisableCrossBuilder   bool `yaml:"disableCrossBuilder"`
+
+	// Registry overrides the default "ghcr.io" push/pull registry. When set to
+	// anything other than "ghcr.io", RegistryUsername/RegistryPassword (GitHub
+	// Actions expressions, e.g. "${{ secrets.FOO }}") must also be set, since
+	// only ghcr.io can be authenticated via the automatic GITHUB_TOKEN.
+	Registry         string `yaml:"registry"`
+	RegistryUsername string `yaml:"registryUsername"`
+	RegistryPassword string `yaml:"registryPassword"`
+}
+
+// registryOrDefault returns the configured Registry, or "ghcr.io" if unset.
+func (pkgfile *Build) registryOrDefault() string {
+	if pkgfile.Registry == "" {
+		return "ghcr.io"
+	}
+
+	return pkgfile.Registry
+}
+
+// loginStep returns a "Login to registry" step for the configured registry,
+// using explicit credentials if set, otherwise the ghcr.io/GITHUB_TOKEN default.
+func (pkgfile *Build) loginStep() *ghworkflow.JobStep {
+	step := ghworkflow.Step("Login to registry").
+		SetUsesWithComment(
+			"docker/login-action@"+config.LoginActionRef,
+			"version: "+config.LoginActionVersion,
+		).
+		SetWith("registry", pkgfile.registryOrDefault())
+
+	if pkgfile.RegistryUsername != "" {
+		step.SetWith("username", pkgfile.RegistryUsername).
+			SetWith("password", pkgfile.RegistryPassword)
+	} else {
+		step.SetWith("username", "${{ github.repository_owner }}").
+			SetWith("password", "${{ secrets.GITHUB_TOKEN }}")
+	}
+
+	return step
 }
 
 var (
@@ -102,7 +140,7 @@ func (pkgfile *Build) CompileMakefile(output *makefile.Output) error {
 		Push("$(BUILD_ARGS)")
 
 	output.VariableGroup(makefile.VariableGroupCommon).
-		Variable(makefile.OverridableVariable("REGISTRY", "ghcr.io")).
+		Variable(makefile.OverridableVariable("REGISTRY", pkgfile.registryOrDefault())).
 		Variable(makefile.OverridableVariable("USERNAME", strings.ToLower(pkgfile.meta.GitHubOrganization))).
 		Variable(makefile.OverridableVariable("REGISTRY_AND_USERNAME", "$(REGISTRY)/$(USERNAME)")).
 		Variable(makefile.OverridableVariable("IMAGE_NAME_SUFFIX", ""))
@@ -247,14 +285,7 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 		}
 	}
 
-	loginStep := ghworkflow.Step("Login to registry").
-		SetUsesWithComment(
-			"docker/login-action@"+config.LoginActionRef,
-			"version: "+config.LoginActionVersion,
-		).
-		SetWith("registry", "ghcr.io").
-		SetWith("username", "${{ github.repository_owner }}").
-		SetWith("password", "${{ secrets.GITHUB_TOKEN }}")
+	loginStep := pkgfile.loginStep()
 
 	if err := loginStep.SetConditions("except-pull-request"); err != nil {
 		return err
@@ -321,14 +352,7 @@ func (pkgfile *Build) CompileGitHubWorkflow(output *ghworkflow.Output) error {
 	output.AddStep(ghworkflow.DefaultJobName, steps...)
 
 	if crossBuilder {
-		mergeLoginStep := ghworkflow.Step("Login to registry").
-			SetUsesWithComment(
-				"docker/login-action@"+config.LoginActionRef,
-				"version: "+config.LoginActionVersion,
-			).
-			SetWith("registry", "ghcr.io").
-			SetWith("username", "${{ github.repository_owner }}").
-			SetWith("password", "${{ secrets.GITHUB_TOKEN }}")
+		mergeLoginStep := pkgfile.loginStep()
 
 		mergeJob := &ghworkflow.Job{
 			RunsOn:      ghworkflow.NewRunsOnGroupLabel(ghworkflow.PkgsRunner, ""),
