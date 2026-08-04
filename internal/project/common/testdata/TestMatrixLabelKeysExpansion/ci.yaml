@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # version: v7.0.0
       - name: Unshallow
         run: |
-          git fetch --prune --unshallow
+          git fetch --prune --unshallow --tags
       - name: Set up QEMU
         id: setup-qemu
         uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # version: v4.2.0
@@ -126,7 +126,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # version: v7.0.0
       - name: Unshallow
         run: |
-          git fetch --prune --unshallow
+          git fetch --prune --unshallow --tags
       - name: run-tests
         env:
           ARCH: amd64
@@ -183,7 +183,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # version: v7.0.0
       - name: Unshallow
         run: |
-          git fetch --prune --unshallow
+          git fetch --prune --unshallow --tags
       - name: run-tests
         env:
           ARCH: arm64

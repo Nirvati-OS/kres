@@ -583,7 +583,7 @@ func CommonSteps() []*JobStep {
 		Step("checkout").
 			SetUsesWithComment("actions/checkout@"+config.CheckOutActionRef, "version: "+config.CheckOutActionVersion),
 		Step("Unshallow").
-			SetCommand("git fetch --prune --unshallow"),
+			SetCommand("git fetch --prune --unshallow --tags"),
 	}
 }
 
