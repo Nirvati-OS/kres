@@ -137,8 +137,8 @@ var slackNotifyPayload string
 // that builds it, so cross-architecture images are built natively (in
 // parallel, one job per arch) instead of emulated via QEMU on a single runner.
 var archMatrixInclude = []map[string]string{
-	{MatrixArchKey: "amd64", MatrixRunnerKey: "ubuntu-24.04"},
-	{MatrixArchKey: "arm64", MatrixRunnerKey: "ubuntu-24.04-arm"},
+	{MatrixArchKey: "amd64", MatrixRunnerKey: "blacksmith-16vcpu-ubuntu-2404"},
+	{MatrixArchKey: "arm64", MatrixRunnerKey: "blacksmith-16vcpu-ubuntu-2404-arm"},
 }
 
 // ArchMatrixStrategy returns the strategy matrix for building the arch-native jobs.
